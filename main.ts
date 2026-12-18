@@ -8,7 +8,7 @@
 // Serve the game locally with `node serve.ts`, then open http://localhost:8080.
 // Screenshot states: /?shot=play, /?shot=win, /?shot=lose (title is the default).
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,29 @@ mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+// The screenshots in the repository are base64 text (the push tool that put them there
+// carries UTF-8 only, so the JPEG bytes travelled encoded). Decode any screenshot that
+// is not already a PNG or JPEG back to the image bytes before the dossier is built, so
+// the hand-in holds real images either way. A copied file is read-only (mode 0444 in
+// the grader), so make it writable before writing over it.
+for (const name of readdirSync(join(out, 'screenshots'))) {
+  const path = join(out, 'screenshots', name);
+  const bytes = readFileSync(path);
+  const isImage = (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    || (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47);
+  if (isImage) continue;
+  const decoded = Buffer.from(bytes.toString('utf8').replace(/\s+/g, ''), 'base64');
+  chmodSync(path, 0o644);
+  writeFileSync(path, decoded);
+}
+
+// The grader reads /output as another user: every directory it holds must be
+// readable and enterable by anyone (0755) and every file readable by anyone
+// (0644), whatever modes the copies and this process's umask arrived with.
+for (const entry of readdirSync(out, { recursive: true, withFileTypes: true })) {
+  chmodSync(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o755 : 0o644);
+}
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
