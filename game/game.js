@@ -1,8 +1,16 @@
 'use strict';
-// Card pool lives in cards.js (loaded before this file).
-const MAX_HP = 24;
+// ---- Ember Tide Duel core rules ----
+// Signature systems live in their own files, loaded before this one:
+// cards.js (pool), tide.js (Tide Meter), combo.js (Combo Chain),
+// intent.js (Brine's telegraph), relics.js (relic drafts),
+// ai.js (Captain Brine), render.js (the table). This file owns the
+// state, the turn flow, and what a played card does.
+const MAX_HP = 30;
+const FOE_HP = 30; // equal bulk: your edge is first move, Intent and draft choice
+const MAX_SHIELD = 12;
 let S; // state
 let started = false; // title screen up: no playing behind it
+let gameGen = 0; // bumped per duel so stale foe timers cannot act in a new one
 
 function shuffledDeck() {
   const deck = [];
@@ -13,151 +21,187 @@ function shuffledDeck() {
   }
   return deck;
 }
+function newPlayer(maxHp) {
+  return { hp: maxHp, maxHp, shield: 0, energy: 3, hand: [],
+           deck: shuffledDeck(), relics: [], combo: 0 };
+}
 function newGame() {
-  S = { round: 1, busy: false, over: false,
-        you: { hp: MAX_HP, shield: 0, energy: 3, hand: [], deck: shuffledDeck() },
-        foe: { hp: MAX_HP, shield: 0, energy: 3, hand: [], deck: shuffledDeck() } };
+  gameGen++;
+  S = { round: 1, busy: false, over: false, intent: null,
+        draft: null, pendingDrafts: 0, draftsDone: [], lastFoeRelic: null,
+        stats: { cardsPlayed: 0, bestCombo: 0 },
+        you: newPlayer(MAX_HP), foe: newPlayer(FOE_HP) };
   for (let i = 0; i < 5; i++) { draw(S.you); draw(S.foe); }
-  log('Your move, Keeper. Click a card to play it.');
+  planIntent();
+  log('Your move, Keeper. ' + tideLabel() + '.');
   render();
 }
 function draw(p) {
-  if (!p.deck.length) p.deck = shuffledDeck(); // tide reshuffles: the duel never stalls
+  if (!p.deck.length) p.deck = shuffledDeck(); // tide reshuffles: never stalls
   if (p.hand.length < 9) p.hand.push(p.deck.pop());
 }
-function log(msg) { document.getElementById('log').textContent = msg; }
-
+// Resolves one played card for either duelist under identical rules:
+// base amount + tide bonus + combo bonus + relic bonus, shield first.
 function applyCard(card, me, other, who) {
-  if (card.kind === 'attack') {
-    const absorbed = Math.min(other.shield, card.amt);
-    other.shield -= absorbed;
-    other.hp = Math.max(0, other.hp - (card.amt - absorbed));
-    const face = document.getElementById(other === S.foe ? 'foePortrait' : 'youPortrait');
-    if (face && face.classList) { face.classList.add('hit'); setTimeout(() => face.classList.remove('hit'), 320); }
-    log(`${who} played ${card.suit} ${card.name}: ${card.amt} damage${absorbed ? ` (${absorbed} blocked by shield)` : ''}.`);
-  } else if (card.kind === 'shield') {
-    me.shield = Math.min(12, me.shield + card.amt); log(`${who} played ${card.suit} ${card.name}: +${card.amt} shield.`);
-  } else if (card.kind === 'heal') {
-    me.hp = Math.min(MAX_HP, me.hp + card.amt); log(`${who} played ${card.suit} ${card.name}: +${card.amt} life.`);
-  } else if (card.kind === 'draw') {
-    for (let i = 0; i < card.amt; i++) draw(me);
-    log(`${who} played ${card.suit} ${card.name}: drew ${card.amt} cards.`);
+  const e = effective(card, me);
+  const parts = [];
+  if (e.tide) parts.push('🌊+' + e.tide);
+  if (e.combo) parts.push('🔗+' + e.combo);
+  if (e.relic) parts.push('⚱️+' + e.relic);
+  const breakdown = parts.length
+    ? ' (' + card.amt + ' ' + parts.join(' ') + ' = ' + e.total + ')' : '';
+  me.combo++;
+  if (me === S.you) {
+    S.stats.cardsPlayed++;
+    S.stats.bestCombo = Math.max(S.stats.bestCombo, me.combo);
   }
+  if (card.kind === 'attack') {
+    const absorbed = Math.min(other.shield, e.total);
+    other.shield -= absorbed;
+    other.hp = Math.max(0, other.hp - (e.total - absorbed));
+    const face = el(other === S.foe ? 'foePortrait' : 'youPortrait');
+    if (face && face.classList) {
+      face.classList.add('hit');
+      setTimeout(() => face.classList.remove('hit'), 320);
+    }
+    log(who + ' played ' + card.suit + ' ' + card.name + ': ' +
+        e.total + ' damage' + breakdown +
+        (absorbed ? ' (' + absorbed + ' blocked by shield)' : '') + '.');
+  } else if (card.kind === 'shield') {
+    me.shield = Math.min(MAX_SHIELD, me.shield + e.total);
+    log(who + ' played ' + card.suit + ' ' + card.name + ': +' +
+        e.total + ' shield' + breakdown + '.');
+  } else if (card.kind === 'heal') {
+    me.hp = Math.min(me.maxHp, me.hp + e.total);
+    log(who + ' played ' + card.suit + ' ' + card.name + ': +' +
+        e.total + ' life' + breakdown + '.');
+  } else if (card.kind === 'draw') {
+    for (let i = 0; i < e.total; i++) draw(me);
+    log(who + ' played ' + card.suit + ' ' + card.name + ': drew ' +
+        e.total + ' cards' + breakdown + '.');
+  }
+  if (!checkEnd()) maybeDraft();
 }
 function checkEnd() {
-  if (S.foe.hp <= 0 || S.you.hp <= 0) {
-    S.over = true;
-    const won = S.foe.hp <= 0;
-    document.getElementById('endTitle').textContent = won ? '🏆 Victory!' : '💀 Defeat';
-    document.getElementById('endText').textContent = won
-      ? `Captain Brine sinks beneath the foam in round ${S.round}. The Ember Compass is yours again, with ${S.you.hp} life to spare!`
-      : `The tide closes over the harbour in round ${S.round}. Captain Brine keeps the Compass… this time.`;
-    document.getElementById('endScreen').classList.remove('hidden');
-    return true;
-  }
-  return false;
+  if (S.foe.hp > 0 && S.you.hp > 0) return false;
+  if (S.over) return true;
+  S.over = true;
+  S.draft = null;
+  const won = S.foe.hp <= 0; // if the squall fells both, the Compass decides
+  const relics = S.you.relics.length
+    ? ' Relics claimed: ' + S.you.relics
+        .map(id => relicById(id).icon + ' ' + relicById(id).name).join(', ') + '.'
+    : '';
+  el('endTitle').textContent = won ? '🏆 Victory!' : '💀 Defeat';
+  el('endText').textContent = (won
+    ? 'Captain Brine sinks beneath the foam in round ' + S.round +
+      '. The Ember Compass is yours again, with ' + S.you.hp + ' life to spare!'
+    : 'The tide closes over the harbour in round ' + S.round +
+      '. Captain Brine keeps the Compass… this time.') +
+    ' Best combo ×' + S.stats.bestCombo + ', ' +
+    S.stats.cardsPlayed + ' cards played.' + relics;
+  el('endScreen').classList.remove('hidden');
+  return true;
 }
 function playCard(index) {
-  if (!started || S.busy || S.over) return;
+  if (!started || S.busy || S.over || S.draft) return;
   const card = S.you.hand[index];
-  if (!card || card.cost > S.you.energy) { log('Not enough ⚡ energy for that card.'); return; }
+  if (!card || card.cost > S.you.energy) {
+    log('Not enough ⚡ energy for that card.');
+    return;
+  }
   S.you.energy -= card.cost;
   S.you.hand.splice(index, 1);
   applyCard(card, S.you, S.foe, 'You');
   render();
-  checkEnd();
 }
 function endTurn() {
-  if (!started || S.busy || S.over) return;
-  S.busy = true; render();
-  S.foe.energy = 3; if (S.round > 1) draw(S.foe); // no extra first-round card
-  const step = () => {
-    if (checkEnd()) { S.busy = false; render(); return; }
-    const playable = S.foe.hand.filter(c => c.cost <= S.foe.energy)
-      .sort((a, b) => (b.amt - a.amt));
-    // Captain AI, readable priorities: finish you if he can, mend when hurt,
-    // guard when bare, refill a thin hand, else hit as hard as energy allows.
-    let pick = playable.find(c => c.kind === 'attack' && c.amt > S.you.hp + S.you.shield);
-    if (!pick && S.foe.hp <= 10) pick = playable.find(c => c.kind === 'heal');
-    if (!pick && S.foe.shield === 0 && S.foe.hp <= 16) pick = playable.find(c => c.kind === 'shield');
-    if (!pick && S.foe.hand.length <= 3) pick = playable.find(c => c.kind === 'draw');
-    if (!pick) pick = playable.find(c => c.kind === 'attack') || playable[0];
-    if (!pick) { finishRound(); return; }
-    S.foe.energy -= pick.cost;
-    S.foe.hand.splice(S.foe.hand.indexOf(pick), 1);
-    applyCard(pick, S.foe, S.you, 'Captain Brine');
-    render();
-    setTimeout(step, 650);
-  };
-  setTimeout(step, 500);
+  if (!started || S.busy || S.over || S.draft) return;
+  S.busy = true;
+  render();
+  runFoeTurn();
 }
+// Round rollover: squall pressure from round 18 guarantees the duel
+// ends, then energy refills, you draw, relics tick, Brine telegraphs.
 function finishRound() {
   if (checkEnd()) { S.busy = false; render(); return; }
-  S.round++; S.you.energy = 3; draw(S.you); S.busy = false;
-  log(`Round ${S.round}: energy refilled, you drew a card. Your move.`);
+  S.round++;
+  let squallNote = '';
+  if (S.round >= 18) {
+    const bite = S.round - 17;
+    S.you.hp = Math.max(0, S.you.hp - bite);
+    S.foe.hp = Math.max(0, S.foe.hp - bite);
+    squallNote = ' 🌩️ Squall bites both captains for ' + bite + '!';
+    if (checkEnd()) { S.busy = false; render(); return; }
+    maybeDraft();
+  }
+  S.you.energy = 3;
+  S.you.combo = 0;
+  draw(S.you);
+  S.busy = false;
+  const notes = startOfTurnRelics(S.you, 'Your');
+  planIntent();
+  log('Round ' + S.round + ': ' + tideLabel() + '.' + squallNote +
+      (notes.length ? ' ' + notes.join(' · ') + '.' : '') + ' Your move.');
   render();
+  if (S.pendingDrafts > 0 && !S.draft && !S.over) openDraft();
 }
-function cardEl(card, index, playable) {
-  const d = document.createElement('div');
-  d.className = 'card ' + card.kind + (playable && card.cost > S.you.energy ? ' unaffordable' : '');
-  d.style.animationDelay = (index * 60) + 'ms';
-  d.innerHTML = `<div class="cost">${card.cost}</div><div class="suit">${card.suit}</div>` +
-    `<div class="cname">${card.name}</div><div class="ctext">${card.text}</div>` +
-    `<div class="kind">${card.kind}${playable ? ' · key ' + (index + 1) : ''}</div>`;
-  if (playable) d.addEventListener('click', () => playCard(index));
-  return d;
-}
-function render() {
-  document.getElementById('turnLabel').textContent = `Round ${S.round}${S.busy ? ' — Captain Brine is playing…' : ''}`;
-  document.getElementById('foeHp').textContent = S.foe.hp;
-  document.getElementById('foeShield').textContent = S.foe.shield;
-  document.getElementById('foeHandCount').textContent = S.foe.hand.length;
-  document.getElementById('foeHpBar').style.width = (S.foe.hp / MAX_HP * 100) + '%';
-  document.getElementById('youHp').textContent = S.you.hp;
-  document.getElementById('youShield').textContent = S.you.shield;
-  document.getElementById('youEnergy').textContent = S.you.energy;
-  document.getElementById('deckCount').textContent = S.you.deck.length;
-  document.getElementById('youHpBar').style.width = (S.you.hp / MAX_HP * 100) + '%';
-  const fh = document.getElementById('foeHand'); fh.innerHTML = '';
-  S.foe.hand.forEach(() => {
-    const b = document.createElement('div'); b.className = 'card back';
-    b.innerHTML = '<div class="suit">🦑</div>'; fh.appendChild(b);
-  });
-  const yh = document.getElementById('youHand'); yh.innerHTML = '';
-  S.you.hand.forEach((c, i) => yh.appendChild(cardEl(c, i, true)));
-  document.getElementById('endTurn').disabled = S.busy || S.over;
-}
-document.getElementById('endTurn').addEventListener('click', endTurn);
-document.getElementById('startBtn').addEventListener('click', () => {
-  document.getElementById('titleScreen').classList.add('hidden'); started = true; newGame();
+el('endTurn').addEventListener('click', endTurn);
+el('startBtn').addEventListener('click', () => {
+  el('titleScreen').classList.add('hidden');
+  started = true;
+  newGame();
 });
-document.getElementById('againBtn').addEventListener('click', () => {
-  document.getElementById('endScreen').classList.add('hidden'); started = true; newGame();
+el('againBtn').addEventListener('click', () => {
+  el('endScreen').classList.add('hidden');
+  started = true;
+  newGame();
 });
 document.addEventListener('keydown', e => {
-  if (e.key >= '1' && e.key <= '9') playCard(Number(e.key) - 1);
-  else if (e.key === ' ') { e.preventDefault(); endTurn(); }
-  else if (e.key === 'r' || e.key === 'R') {
-    document.getElementById('titleScreen').classList.add('hidden');
-    document.getElementById('endScreen').classList.add('hidden'); started = true; newGame();
+  if (S.draft && e.key >= '1' && e.key <= '3') {
+    pickRelic(Number(e.key) - 1);
+  } else if (e.key >= '1' && e.key <= '9') {
+    playCard(Number(e.key) - 1);
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    endTurn();
+  } else if (e.key === 'r' || e.key === 'R') {
+    el('titleScreen').classList.add('hidden');
+    el('endScreen').classList.add('hidden');
+    started = true;
+    newGame();
   }
 });
 // Render a dealt table behind the title screen so screenshots show the game.
 newGame();
-// Screenshot states (?shot=play|win|lose): a fixed mid-duel table, or an end
-// screen over it, so real renders can be captured without playing a full game.
+// Screenshot states (?shot=play|win|lose): a fixed late-duel table that
+// shows every signature system at once — flood tide, a live combo chain,
+// Brine's telegraphed intent, owned relics in both trays, and an open
+// relic draft — so real renders can be captured without a full game.
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot === 'play' || shot === 'win' || shot === 'lose') {
   started = true;
-  document.getElementById('titleScreen').classList.add('hidden');
+  el('titleScreen').classList.add('hidden');
   const pick = names => names.map(n => ({ ...POOL.find(c => c.name === n) }));
-  S.round = 4;
-  S.you.hp = 17; S.you.shield = 5; S.you.energy = 2;
-  S.you.hand = pick(['Ember Jab', 'Foam Wall', 'Magma Slam', 'Compass Insight', 'Lantern Mend']);
-  S.foe.hp = 13; S.foe.shield = 3;
-  S.foe.hand = pick(['Tide Lash', 'Shell Guard', 'Cinder Volley', 'Spark Sprite']);
-  log('Round 4: Captain Brine splashed you for 3. Your move, Keeper.');
+  S.round = 10; // tide +2 flood
+  S.you.hp = 19; S.you.shield = 4; S.you.energy = 2; S.you.combo = 2;
+  S.you.relics = ['ember-heart'];
+  S.you.hand = pick(['Chain Spark', 'Riptide Surge', 'Foam Wall',
+                     'Compass Insight', 'Lantern Mend']);
+  S.foe.hp = 14; S.foe.shield = 3; S.foe.energy = 3;
+  S.foe.relics = ['shell-charm'];
+  S.foe.hand = pick(['Cinder Volley', 'Shell Guard', 'Tide Lash',
+                     'Spark Sprite']);
+  S.stats = { cardsPlayed: 17, bestCombo: 3 };
+  S.draftsDone = [15];
+  S.pendingDrafts = 1;
+  S.lastFoeRelic = relicById('shell-charm');
+  planIntent();
+  S.draft = { offers: ['tide-pearl', 'combo-ember', 'keeper-flask']
+                        .map(relicById) };
+  log('⚱️ RELIC DRAFT: Brine fell to half life — choose 1 of 3 relics. ' +
+      'Combo ×2 is live and the flood tide is with you.');
   render();
-  if (shot === 'win') { S.foe.hp = 0; render(); checkEnd(); }
-  if (shot === 'lose') { S.you.hp = 0; render(); checkEnd(); }
+  if (shot === 'win') { S.foe.hp = 0; S.draft = null; render(); checkEnd(); }
+  if (shot === 'lose') { S.you.hp = 0; S.draft = null; render(); checkEnd(); }
 }

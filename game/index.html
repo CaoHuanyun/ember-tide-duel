@@ -3,45 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ember Tide Duel — an original card game</title>
+<title>Ember Tide Duel — tide, combo, intent and relic card duel</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
-  <header><h1>🔥 EMBER TIDE DUEL 🌊</h1><div id="turnLabel">Round 1</div></header>
+  <header>
+    <h1>🔥 EMBER TIDE DUEL 🌊</h1>
+    <div id="turnLabel">Round 1</div>
+  </header>
 
-  <div class="fighter">
+  <section class="fighter foe-side">
     <div class="portrait foe" id="foePortrait">🦑</div>
-    <div>
+    <div class="fighter-main">
       <div class="name">Captain Brine — the Tide Tyrant</div>
       <div class="bar"><div id="foeHpBar" style="width:100%"></div></div>
-      <div class="stats">❤️ Life <b id="foeHp">24</b>/24 &nbsp; 🛡️ Shield <b id="foeShield">0</b> &nbsp; 🂠 Hand <b id="foeHandCount">5</b></div>
+      <div class="stats">❤️ Life <b id="foeHp">30</b>/30 &nbsp; 🛡️ Shield <b id="foeShield">0</b> &nbsp; 🂠 Hand <b id="foeHandCount">5</b></div>
+      <div class="relic-tray" id="foeRelics">⚱️ Relics: none yet</div>
     </div>
-  </div>
-  <div class="hand" id="foeHand"></div>
+    <div class="hand foe-hand" id="foeHand"></div>
+  </section>
 
-  <div id="mid">
-    <div id="log">Welcome aboard. Play cards, then end your turn.</div>
-    <button id="endTurn">End Turn ⏭</button>
-  </div>
+  <section id="battlefield">
+    <div id="banners">
+      <div class="banner tide" id="tideBanner">🌊 TIDE</div>
+      <div class="banner combo" id="comboBanner">🔗 COMBO</div>
+      <div class="banner intent" id="intentBanner">👁️ INTENT</div>
+    </div>
+    <div id="mid">
+      <div id="log">Welcome aboard. Play cards, then end your turn.</div>
+      <button id="endTurn">End Turn ⏭</button>
+    </div>
+    <div id="draftPanel" class="hidden">
+      <div id="draftTitle">⚱️ RELIC DRAFT — choose 1 of 3 (click or keys 1–3)</div>
+      <div id="draftChoices"></div>
+    </div>
+  </section>
 
-  <div class="fighter">
+  <section class="fighter you-side">
     <div class="portrait" id="youPortrait">🧭</div>
-    <div>
+    <div class="fighter-main">
       <div class="name">You — Keeper of the Ember Compass</div>
       <div class="bar"><div id="youHpBar" style="width:100%"></div></div>
-      <div class="stats">❤️ Life <b id="youHp">24</b>/24 &nbsp; 🛡️ Shield <b id="youShield">0</b> &nbsp; ⚡ Energy <b id="youEnergy">3</b>/3 &nbsp; 🂠 Deck <b id="deckCount">20</b></div>
+      <div class="stats">❤️ Life <b id="youHp">30</b>/30 &nbsp; 🛡️ Shield <b id="youShield">0</b> &nbsp; ⚡ Energy <b id="youEnergy">3</b>/3 &nbsp; 🂠 Deck <b id="deckCount">31</b></div>
+      <div class="relic-tray" id="youRelics">⚱️ Relics: none yet</div>
     </div>
-  </div>
-  <div class="hand" id="youHand"></div>
-  <div class="keys">Mouse: click a card to play it. Keyboard: 1–9 play a card, Space ends the turn, R restarts.</div>
+  </section>
+  <div class="hand you-hand" id="youHand"></div>
+  <div class="keys">Mouse: click a card to play it. Keyboard: 1–9 play a card (1–3 choose a relic), Space ends the turn, R restarts. Flood tide boosts attacks, ebb boosts shield &amp; heal; chain cards for combo bonuses; Brine's Intent shows his next card.</div>
 </div>
 
 <div class="overlay" id="titleScreen">
   <div class="panel">
     <h2>EMBER TIDE DUEL</h2>
-    <p>Captain Brine has stolen the Ember Compass and flooded the harbour with his tide magic. Duel him card by card: spend ⚡ energy, strike with fire, raise shields of shell and foam, and mend with lantern light.</p>
-    <p>First captain to fall to <b>0 life</b> loses. Every round your energy refills and you draw a fresh card.</p>
+    <p>Captain Brine has stolen the Ember Compass and flooded the harbour with his tide magic. Duel him card by card before first light — first captain to fall to <b>0 life</b> loses.</p>
+    <div class="chips">
+      <div class="chip">🌊 <b>Tide Meter</b><span>Flood rounds boost attacks, ebb rounds boost shield &amp; heal. Time your big cards.</span></div>
+      <div class="chip">🔗 <b>Combo Chain</b><span>Each extra card in a turn hits harder: 2nd +1, 3rd +2, 4th +3.</span></div>
+      <div class="chip">👁️ <b>Intent</b><span>Brine telegraphs his next card. Shield the slam or race the heal.</span></div>
+      <div class="chip">⚱️ <b>Relic Draft</b><span>At half and quarter life, both captains draft a relic. You pick 1 of 3.</span></div>
+    </div>
     <button id="startBtn">⚔️ Start the Duel</button>
   </div>
 </div>
@@ -55,6 +76,12 @@
 </div>
 
 <script src="cards.js"></script>
+<script src="tide.js"></script>
+<script src="combo.js"></script>
+<script src="intent.js"></script>
+<script src="relics.js"></script>
+<script src="ai.js"></script>
+<script src="render.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
