@@ -1,3 +1,4 @@
+// Ember Tide Duel entrypoint: builds the submission dossier from game/ and screenshots/.
 // Ember Tide Duel — make.fun hand-in program (Node 22, standard library only).
 // Copies game/ and screenshots/ to the output directory ($MAKEFUN_OUTPUT_DIR,
 // default /output as the scorer expects; locally: MAKEFUN_OUTPUT_DIR=out node main.ts)

@@ -1,8 +1,8 @@
 # Ember Tide Duel
 
 [![make.fun bounty](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
-![rank](https://make.fun/badge/best-card-game-20261218-0000/rank.svg)
-![reward](https://make.fun/badge/best-card-game-20261218-0000/reward.svg)
+![rank](https://make.fun/badge/best-card-game-20261218-0000/CaoHuanyun/ember-tide-duel/rank.svg)
+![reward](https://make.fun/badge/best-card-game-20261218-0000/CaoHuanyun/ember-tide-duel/reward.svg)
 
 An original, complete card game that plays offline in a desktop browser from
 its own static files. Built for the make.fun bounty "Make the best card game"
