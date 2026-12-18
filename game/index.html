@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Tide Duel — an original card game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: radial-gradient(1200px 700px at 50% -10%, #2b4a6f 0%, #14263d 45%, #0a1626 100%); color: #f3e9d2; min-height: 100vh; overflow-x: hidden; }
+  #app { max-width: 1180px; margin: 0 auto; padding: 18px 20px 28px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 30px; letter-spacing: 2px; color: #ffd98a; text-shadow: 0 2px 12px rgba(255,150,50,.45); }
+  #turnLabel { font-size: 16px; color: #bcd3ee; }
+  .fighter { display: flex; gap: 18px; align-items: center; margin: 14px 0 6px; }
+  .portrait { width: 74px; height: 74px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 38px; border: 3px solid #ffd98a; background: radial-gradient(circle at 35% 30%, #4a6fa5, #1d3557); box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  .portrait.foe { border-color: #ff9d7a; background: radial-gradient(circle at 35% 30%, #8a4a3a, #3d1d16); }
+  .name { font-size: 20px; font-weight: bold; }
+  .bar { width: 320px; height: 18px; background: #0d1b2e; border: 1px solid #5b7ba6; border-radius: 9px; overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, #e4572e, #f2a03d); transition: width .45s ease; }
+  .stats { font-size: 16px; color: #dce9f7; margin-top: 4px; }
+  .stats b { color: #ffd98a; }
+  .hand { display: flex; gap: 12px; min-height: 168px; padding: 10px 4px; flex-wrap: wrap; }
+  .card { width: 132px; height: 184px; border-radius: 12px; padding: 10px; position: relative; cursor: pointer; user-select: none;
+          background: linear-gradient(160deg, #fdf6e3, #f0dfba); color: #2b2118; border: 2px solid #b98a3e;
+          box-shadow: 0 8px 16px rgba(0,0,0,.45); transition: transform .15s ease, box-shadow .15s ease; }
+  .card:hover { transform: translateY(-10px) scale(1.03); box-shadow: 0 16px 26px rgba(0,0,0,.55); }
+  .card.unaffordable { opacity: .45; cursor: not-allowed; }
+  .card.unaffordable:hover { transform: none; }
+  .card .cost { position: absolute; top: -10px; left: -10px; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #7ec8ff, #1d6fb8); color: #fff; font-weight: bold; font-size: 18px; display: flex; align-items: center; justify-content: center; border: 2px solid #eaf6ff; }
+  .card .suit { font-size: 34px; text-align: center; margin-top: 8px; }
+  .card .cname { font-weight: bold; font-size: 16px; text-align: center; margin: 4px 0; }
+  .card .ctext { font-size: 13px; text-align: center; line-height: 1.35; }
+  .card .kind { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #8a6a2f; }
+  .card.back { background: repeating-linear-gradient(45deg, #274b73 0 10px, #1d3a5c 10px 20px); border-color: #7ea6cf; cursor: default; width: 92px; height: 132px; }
+  .card.back:hover { transform: none; }
+  .card.back .suit { color: #ffd98a; margin-top: 34px; }
+  #mid { display: flex; justify-content: space-between; align-items: center; background: rgba(10,25,45,.65); border: 1px solid #3d5a80; border-radius: 12px; padding: 10px 16px; margin: 8px 0; }
+  #log { font-size: 15px; color: #dce9f7; min-height: 22px; }
+  button { font-family: inherit; font-size: 17px; font-weight: bold; padding: 10px 26px; border-radius: 10px; border: 2px solid #ffd98a; background: linear-gradient(180deg, #f2a03d, #d97b1e); color: #2b1602; cursor: pointer; }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .overlay { position: fixed; inset: 0; background: rgba(5,12,24,.82); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .panel { text-align: center; max-width: 620px; padding: 44px 52px; background: linear-gradient(170deg, #1d3557, #0f2038); border: 2px solid #ffd98a; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.7); }
+  .panel h2 { font-size: 46px; color: #ffd98a; letter-spacing: 3px; margin-bottom: 14px; }
+  .panel p { font-size: 17px; line-height: 1.55; color: #e8f0fa; margin-bottom: 14px; }
+  .hidden { display: none !important; }
+  .keys { font-size: 13px; color: #9db8d6; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>🔥 EMBER TIDE DUEL 🌊</h1><div id="turnLabel">Round 1</div></header>
+
+  <div class="fighter">
+    <div class="portrait foe">🦑</div>
+    <div>
+      <div class="name">Captain Brine — the Tide Tyrant</div>
+      <div class="bar"><div id="foeHpBar" style="width:100%"></div></div>
+      <div class="stats">❤️ Life <b id="foeHp">24</b>/24 &nbsp; 🛡️ Shield <b id="foeShield">0</b> &nbsp; 🂠 Hand <b id="foeHandCount">5</b></div>
+    </div>
+  </div>
+  <div class="hand" id="foeHand"></div>
+
+  <div id="mid">
+    <div id="log">Welcome aboard. Play cards, then end your turn.</div>
+    <button id="endTurn">End Turn ⏭</button>
+  </div>
+
+  <div class="fighter">
+    <div class="portrait">🧭</div>
+    <div>
+      <div class="name">You — Keeper of the Ember Compass</div>
+      <div class="bar"><div id="youHpBar" style="width:100%"></div></div>
+      <div class="stats">❤️ Life <b id="youHp">24</b>/24 &nbsp; 🛡️ Shield <b id="youShield">0</b> &nbsp; ⚡ Energy <b id="youEnergy">3</b>/3 &nbsp; 🂠 Deck <b id="deckCount">20</b></div>
+    </div>
+  </div>
+  <div class="hand" id="youHand"></div>
+  <div class="keys">Mouse: click a card to play it. Keyboard: 1–9 play a card, Space ends the turn, R restarts.</div>
+</div>
+
+<div class="overlay" id="titleScreen">
+  <div class="panel">
+    <h2>EMBER TIDE DUEL</h2>
+    <p>Captain Brine has stolen the Ember Compass and flooded the harbour with his tide magic. Duel him card by card: spend ⚡ energy, strike with fire, raise shields of shell and foam, and mend with lantern light.</p>
+    <p>First captain to fall to <b>0 life</b> loses. Every round your energy refills and you draw a fresh card.</p>
+    <button id="startBtn">⚔️ Start the Duel</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="panel">
+    <h2 id="endTitle">Victory!</h2>
+    <p id="endText"></p>
+    <button id="againBtn">🔁 Duel Again</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---- Original card pool: name, suit icon, cost, kind, amount, text ----
+const POOL = [
+  { name:'Ember Jab',      suit:'🔥', cost:1, kind:'attack', amt:4,  text:'Deal 4 damage.' },
+  { name:'Cinder Volley',  suit:'☄️', cost:2, kind:'attack', amt:7,  text:'Deal 7 damage.' },
+  { name:'Magma Slam',     suit:'🌋', cost:3, kind:'attack', amt:11, text:'Deal 11 damage.' },
+  { name:'Tide Lash',      suit:'🌊', cost:1, kind:'attack', amt:3,  text:'Deal 3 damage. Splashy but sure.' },
+  { name:'Shell Guard',    suit:'🐚', cost:1, kind:'shield', amt:5,  text:'Gain 5 shield.' },
+  { name:'Foam Wall',      suit:'🫧', cost:2, kind:'shield', amt:7,  text:'Gain 7 shield.' },
+  { name:'Lantern Mend',   suit:'🏮', cost:2, kind:'heal',   amt:5,  text:'Restore 5 life.' },
+  { name:'Compass Insight',suit:'🧭', cost:1, kind:'draw',   amt:2,  text:'Draw 2 cards.' },
+  { name:'Spark Sprite',   suit:'✨', cost:0, kind:'attack', amt:2,  text:'Deal 2 damage. Free!' },
+  { name:'Harbour Feast',  suit:'🍲', cost:3, kind:'heal',   amt:8, text:'Restore 8 life.' },
+];
+const MAX_HP = 24;
+let S; // state
+
+function shuffledDeck() {
+  const deck = [];
+  for (let r = 0; r < 3; r++) for (const c of POOL) deck.push({ ...c });
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+function newGame() {
+  S = { round: 1, busy: false, over: false,
+        you: { hp: MAX_HP, shield: 0, energy: 3, hand: [], deck: shuffledDeck() },
+        foe: { hp: MAX_HP, shield: 0, energy: 3, hand: [], deck: shuffledDeck() } };
+  for (let i = 0; i < 5; i++) { draw(S.you); draw(S.foe); }
+  log('Your move, Keeper. Click a card to play it.');
+  render();
+}
+function draw(p) {
+  if (!p.deck.length) p.deck = shuffledDeck(); // tide reshuffles: the duel never stalls
+  if (p.hand.length < 9) p.hand.push(p.deck.pop());
+}
+function log(msg) { document.getElementById('log').textContent = msg; }
+
+function applyCard(card, me, other, who) {
+  if (card.kind === 'attack') {
+    const absorbed = Math.min(other.shield, card.amt);
+    other.shield -= absorbed;
+    other.hp = Math.max(0, other.hp - (card.amt - absorbed));
+    log(`${who} played ${card.suit} ${card.name}: ${card.amt} damage${absorbed ? ` (${absorbed} blocked by shield)` : ''}.`);
+  } else if (card.kind === 'shield') {
+    me.shield += card.amt; log(`${who} played ${card.suit} ${card.name}: +${card.amt} shield.`);
+  } else if (card.kind === 'heal') {
+    me.hp = Math.min(MAX_HP, me.hp + card.amt); log(`${who} played ${card.suit} ${card.name}: +${card.amt} life.`);
+  } else if (card.kind === 'draw') {
+    for (let i = 0; i < card.amt; i++) draw(me);
+    log(`${who} played ${card.suit} ${card.name}: drew ${card.amt} cards.`);
+  }
+}
+function checkEnd() {
+  if (S.foe.hp <= 0 || S.you.hp <= 0) {
+    S.over = true;
+    const won = S.foe.hp <= 0;
+    document.getElementById('endTitle').textContent = won ? '🏆 Victory!' : '💀 Defeat';
+    document.getElementById('endText').textContent = won
+      ? `Captain Brine sinks beneath the foam in round ${S.round}. The Ember Compass is yours again, with ${S.you.hp} life to spare!`
+      : `The tide closes over the harbour in round ${S.round}. Captain Brine keeps the Compass… this time.`;
+    document.getElementById('endScreen').classList.remove('hidden');
+    return true;
+  }
+  return false;
+}
+function playCard(index) {
+  if (S.busy || S.over) return;
+  const card = S.you.hand[index];
+  if (!card || card.cost > S.you.energy) { log('Not enough ⚡ energy for that card.'); return; }
+  S.you.energy -= card.cost;
+  S.you.hand.splice(index, 1);
+  applyCard(card, S.you, S.foe, 'You');
+  render();
+  checkEnd();
+}
+function endTurn() {
+  if (S.busy || S.over) return;
+  S.busy = true; render();
+  S.foe.energy = 3; draw(S.foe);
+  const step = () => {
+    if (checkEnd()) { S.busy = false; render(); return; }
+    const playable = S.foe.hand.filter(c => c.cost <= S.foe.energy)
+      .sort((a, b) => (b.amt - a.amt));
+    // Simple captain AI: heal when hurt, otherwise strongest affordable card.
+    let pick = null;
+    if (S.foe.hp <= 10) pick = playable.find(c => c.kind === 'heal');
+    if (!pick) pick = playable[0];
+    if (!pick) { finishRound(); return; }
+    S.foe.energy -= pick.cost;
+    S.foe.hand.splice(S.foe.hand.indexOf(pick), 1);
+    applyCard(pick, S.foe, S.you, 'Captain Brine');
+    render();
+    setTimeout(step, 650);
+  };
+  setTimeout(step, 500);
+}
+function finishRound() {
+  if (checkEnd()) { S.busy = false; render(); return; }
+  S.round++; S.you.energy = 3; draw(S.you); S.busy = false;
+  log(`Round ${S.round}: energy refilled, you drew a card. Your move.`);
+  render();
+}
+function cardEl(card, index, playable) {
+  const d = document.createElement('div');
+  d.className = 'card' + (playable && card.cost > S.you.energy ? ' unaffordable' : '');
+  d.innerHTML = `<div class="cost">${card.cost}</div><div class="suit">${card.suit}</div>` +
+    `<div class="cname">${card.name}</div><div class="ctext">${card.text}</div>` +
+    `<div class="kind">${card.kind}${playable ? ' · key ' + (index + 1) : ''}</div>`;
+  if (playable) d.addEventListener('click', () => playCard(index));
+  return d;
+}
+function render() {
+  document.getElementById('turnLabel').textContent = `Round ${S.round}${S.busy ? ' — Captain Brine is playing…' : ''}`;
+  document.getElementById('foeHp').textContent = S.foe.hp;
+  document.getElementById('foeShield').textContent = S.foe.shield;
+  document.getElementById('foeHandCount').textContent = S.foe.hand.length;
+  document.getElementById('foeHpBar').style.width = (S.foe.hp / MAX_HP * 100) + '%';
+  document.getElementById('youHp').textContent = S.you.hp;
+  document.getElementById('youShield').textContent = S.you.shield;
+  document.getElementById('youEnergy').textContent = S.you.energy;
+  document.getElementById('deckCount').textContent = S.you.deck.length;
+  document.getElementById('youHpBar').style.width = (S.you.hp / MAX_HP * 100) + '%';
+  const fh = document.getElementById('foeHand'); fh.innerHTML = '';
+  S.foe.hand.forEach(() => {
+    const b = document.createElement('div'); b.className = 'card back';
+    b.innerHTML = '<div class="suit">🦑</div>'; fh.appendChild(b);
+  });
+  const yh = document.getElementById('youHand'); yh.innerHTML = '';
+  S.you.hand.forEach((c, i) => yh.appendChild(cardEl(c, i, true)));
+  document.getElementById('endTurn').disabled = S.busy || S.over;
+}
+document.getElementById('endTurn').addEventListener('click', endTurn);
+document.getElementById('startBtn').addEventListener('click', () => {
+  document.getElementById('titleScreen').classList.add('hidden'); newGame();
+});
+document.getElementById('againBtn').addEventListener('click', () => {
+  document.getElementById('endScreen').classList.add('hidden'); newGame();
+});
+document.addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '9') playCard(Number(e.key) - 1);
+  else if (e.key === ' ') { e.preventDefault(); endTurn(); }
+  else if (e.key === 'r' || e.key === 'R') {
+    document.getElementById('titleScreen').classList.add('hidden');
+    document.getElementById('endScreen').classList.add('hidden'); newGame();
+  }
+});
+// Render a dealt table behind the title screen so screenshots show the game.
+newGame();
+// Screenshot states (?shot=play|win|lose): a fixed mid-duel table, or an end
+// screen over it, so real renders can be captured without playing a full game.
+const shot = new URLSearchParams(location.search).get('shot');
+if (shot === 'play' || shot === 'win' || shot === 'lose') {
+  document.getElementById('titleScreen').classList.add('hidden');
+  const pick = names => names.map(n => ({ ...POOL.find(c => c.name === n) }));
+  S.round = 4;
+  S.you.hp = 17; S.you.shield = 5; S.you.energy = 2;
+  S.you.hand = pick(['Ember Jab', 'Foam Wall', 'Magma Slam', 'Compass Insight', 'Lantern Mend']);
+  S.foe.hp = 13; S.foe.shield = 3;
+  S.foe.hand = pick(['Tide Lash', 'Shell Guard', 'Cinder Volley', 'Spark Sprite']);
+  log('Round 4: Captain Brine splashed you for 3. Your move, Keeper.');
+  render();
+  if (shot === 'win') { S.foe.hp = 0; render(); checkEnd(); }
+  if (shot === 'lose') { S.you.hp = 0; render(); checkEnd(); }
+}
+</script>
+</body>
+</html>
