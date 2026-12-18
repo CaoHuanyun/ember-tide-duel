@@ -23,7 +23,8 @@ function bonusNote(card, player) {
   return parts.length ? card.amt + ' ' + parts.join(' ') + ' = ' + e.total : '';
 }
 function cardEl(card, index) {
-  const d = document.createElement('div');
+  const d = document.createElement('button');
+  d.type = 'button';
   // Dim only what energy cannot pay for; a draft or Brine's turn blocks
   // play in playCard, but the hand should stay readable on the table.
   const afford = card.cost <= S.you.energy;
@@ -38,6 +39,8 @@ function cardEl(card, index) {
     '<div class="bonus">' + bonusNote(card, S.you) + '</div>' +
     '<div class="ctext">' + card.text + '</div>' +
     '<div class="kind">' + card.kind + ' · key ' + (index + 1) + '</div>';
+  d.setAttribute('aria-label', 'Play ' + card.name + ', ' + card.kind + ', cost ' + card.cost + ' energy, amount ' + e.total + '. ' + card.text);
+  if (!afford) d.setAttribute('aria-disabled', 'true');
   d.addEventListener('click', () => playCard(index));
   return d;
 }
@@ -54,8 +57,10 @@ function renderDraft() {
   const box = el('draftChoices');
   box.innerHTML = '';
   S.draft.offers.forEach((relic, i) => {
-    const d = document.createElement('div');
+    const d = document.createElement('button');
+    d.type = 'button';
     d.className = 'relic-card';
+    d.setAttribute('aria-label', 'Choose relic ' + relic.name + '. ' + relic.text);
     d.innerHTML =
       '<div class="relic-icon">' + relic.icon + '</div>' +
       '<div class="relic-name">' + relic.name + '</div>' +

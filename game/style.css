@@ -137,3 +137,35 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   to { opacity: 1; transform: none; } }
 @keyframes hitShake { 0%,100% { transform: none; }
   25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+/* Accessibility + small screens: cards/relics are real buttons, so reset
+   button chrome, keep a visible focus ring, honour reduced motion, and
+   stack the table instead of overflowing on phones. Desktop layout (the
+   screenshot state) is unchanged. */
+button.card, button.relic-card { font-family: inherit; text-align: left; }
+button.relic-card { text-align: center; }
+.card:focus-visible, .relic-card:focus-visible, button:focus-visible {
+  outline: 3px solid #7ec8ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 760px) {
+  #app { padding: 8px 10px 12px; }
+  h1 { font-size: 20px; letter-spacing: 1px; }
+  .fighter { flex-wrap: wrap; gap: 8px; }
+  .portrait { width: 48px; height: 48px; font-size: 25px; }
+  .bar { width: min(330px, 72vw); }
+  .foe-hand { margin-left: 0; }
+  .card.back { width: 52px; height: 72px; }
+  .card.back .suit { margin-top: 14px; font-size: 22px; }
+  .banner { flex-basis: 100%; font-size: 16px; }
+  #mid { flex-direction: column; align-items: stretch; text-align: center; }
+  .you-hand { min-height: 0; justify-content: center; }
+  .card { width: 31vw; min-width: 104px; height: 168px; }
+  .card .bigamt { font-size: 32px; }
+  #draftChoices { flex-wrap: wrap; justify-content: center; }
+  .relic-card { width: min(230px, 86vw); }
+  .panel { max-width: 94vw; max-height: 94vh; overflow-y: auto; padding: 22px 18px; }
+  .panel h2 { font-size: 32px; }
+  .chips { flex-direction: column; }
+}
